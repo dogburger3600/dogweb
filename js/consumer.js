@@ -5,6 +5,7 @@ let addons = [];
 let cart = [];
 let checkoutSettings = null;
 let activeCategory = 'todos';
+let productSearchQuery = '';
 let cartPreviousFocus = null;
 let checkoutPreviousFocus = null;
 
@@ -134,6 +135,47 @@ function restoreCart() {
   }
 }
 
+function normalizeProductSearch(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+
+function productMatchesSearch(product, query) {
+  const categoryLabel = CAT_MAP[product.category]?.label || product.category;
+  const searchableText = [product.name, product.desc, categoryLabel, ...(product.ingredients || [])].join(' ');
+  const normalizedText = normalizeProductSearch(searchableText);
+  return normalizedText.includes(query) || normalizedText.replace(/\s/g, '').includes(query.replace(/\s/g, ''));
+}
+
+function closeProductSearch({ clear = true, focusButton = false } = {}) {
+  const panel = document.getElementById('catalog-search-panel');
+  const button = document.getElementById('catalog-search-button');
+  panel.classList.add('hidden');
+  button.setAttribute('aria-expanded', 'false');
+  if (clear) {
+    productSearchQuery = '';
+    document.getElementById('product-search').value = '';
+    document.getElementById('catalog-search-clear').classList.add('hidden');
+    renderProducts();
+  }
+  if (focusButton) button.focus();
+}
+
+function toggleProductSearch() {
+  const panel = document.getElementById('catalog-search-panel');
+  const opening = panel.classList.contains('hidden');
+  if (!opening) return closeProductSearch({ clear:true, focusButton:true });
+  panel.classList.remove('hidden');
+  document.getElementById('catalog-search-button').setAttribute('aria-expanded', 'true');
+  document.getElementById('product-search').focus();
+}
+
+function updateProductSearch() {
+  const input = document.getElementById('product-search');
+  productSearchQuery = normalizeProductSearch(input.value);
+  document.getElementById('catalog-search-clear').classList.toggle('hidden', !input.value);
+  renderProducts();
+}
+
 function renderCategoryTabs() {
   const el = document.getElementById('category-tabs');
   el.innerHTML = CATEGORIES.map(c =>
@@ -145,16 +187,27 @@ function renderCategoryTabs() {
 
 function setCategory(key) {
   activeCategory = key;
+  if (productSearchQuery || !document.getElementById('catalog-search-panel').classList.contains('hidden')) {
+    closeProductSearch({ clear:true });
+  }
   renderCategoryTabs();
   renderProducts();
 }
 
 function renderProducts() {
   const el = document.getElementById('products-grid');
-  const list = activeCategory === 'todos' ? products : products.filter(p => p.category === activeCategory);
+  const list = productSearchQuery
+    ? products.filter(product => productMatchesSearch(product, productSearchQuery))
+    : activeCategory === 'todos' ? products : products.filter(p => p.category === activeCategory);
+  const searchCount = document.getElementById('catalog-search-count');
+  if (searchCount) searchCount.textContent = productSearchQuery
+    ? `${list.length} ${list.length === 1 ? 'produto encontrado' : 'produtos encontrados'} em todo o cardápio.`
+    : 'Digite para buscar em todo o cardápio.';
 
   if (list.length === 0) {
-    el.innerHTML = `<div class="catalog-empty">${customerIcon('search')}<strong>Nenhum item nesta categoria</strong><p>Escolha outra categoria para continuar.</p></div>`;
+    el.innerHTML = productSearchQuery
+      ? `<div class="catalog-empty">${customerIcon('search')}<strong>Nenhum produto encontrado</strong><p>Tente buscar por outro nome ou ingrediente.</p></div>`
+      : `<div class="catalog-empty">${customerIcon('search')}<strong>Nenhum item nesta categoria</strong><p>Escolha outra categoria para continuar.</p></div>`;
     return;
   }
 
@@ -567,6 +620,16 @@ document.addEventListener('keydown', event => {
 document.querySelectorAll('input[name="payment-method"]').forEach(input => input.addEventListener('change', updatePaymentOptions));
 document.querySelectorAll('input[name="fulfillment-method"]').forEach(input => input.addEventListener('change', renderCheckoutSettings));
 document.getElementById('needs-change').addEventListener('change', updateChangeOptions);
+document.getElementById('catalog-search-button').addEventListener('click', toggleProductSearch);
+document.getElementById('product-search').addEventListener('input', updateProductSearch);
+document.getElementById('product-search').addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeProductSearch({ clear:true, focusButton:true });
+});
+document.getElementById('catalog-search-clear').addEventListener('click', () => {
+  document.getElementById('product-search').value = '';
+  updateProductSearch();
+  document.getElementById('product-search').focus();
+});
 
 function showToast(msg) {
   const el = document.getElementById('toast');

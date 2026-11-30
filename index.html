@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="dogburger.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261116-3" />
+  <link rel="stylesheet" href="css/styles.css?v=20261130-2" />
 </head>
 <body class="app-pattern-background">
 
@@ -64,7 +64,12 @@
 
   <!-- Category Tabs -->
   <section class="catalog-toolbar" aria-labelledby="catalog-title">
-    <div class="catalog-heading"><div><p>Feito para o seu momento</p><h2 id="catalog-title">Escolha seu pedido</h2></div></div>
+    <div class="catalog-heading"><div><p>Feito para o seu momento</p><h2 id="catalog-title">Escolha seu pedido</h2></div><button class="catalog-search-button" id="catalog-search-button" type="button" aria-expanded="false" aria-controls="catalog-search-panel"><svg class="customer-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><span>Buscar</span></button></div>
+    <div class="catalog-search-panel hidden" id="catalog-search-panel">
+      <label class="catalog-search-field" for="product-search"><svg class="customer-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="product-search" type="search" inputmode="search" autocomplete="off" maxlength="80" placeholder="Digite o nome, ingrediente ou categoria" /></label>
+      <button class="catalog-search-clear hidden" id="catalog-search-clear" type="button">Limpar</button>
+      <span class="catalog-search-count" id="catalog-search-count" aria-live="polite">Digite para buscar em todo o cardápio.</span>
+    </div>
     <div class="c-tabs" id="category-tabs" aria-label="Categorias do cardápio"></div>
   </section>
 
@@ -163,6 +168,6 @@
 <script src="js/supabase-config.js?v=20261108-1"></script>
 <script src="js/store.js?v=20261130-2"></script>
 <script src="js/auth-header.js?v=20261108-1"></script>
-<script src="js/consumer.js?v=20261116-4"></script>
+<script src="js/consumer.js?v=20261130-1"></script>
 </body>
 </html>
