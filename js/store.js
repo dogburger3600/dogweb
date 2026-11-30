@@ -1,5 +1,67 @@
 'use strict';
 
+const IMAGE_UPLOAD_MAX_DIMENSION = 1280;
+const IMAGE_UPLOAD_TARGET_BYTES = 700 * 1024;
+const IMAGE_UPLOAD_CACHE_SECONDS = '31536000';
+
+function loadImageForOptimization(file) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => resolve({ image, objectUrl });
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Não foi possível processar esta imagem. Escolha outro arquivo.'));
+    };
+    image.src = objectUrl;
+  });
+}
+
+function exportCanvasAsWebp(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (!blob) reject(new Error('O navegador não conseguiu otimizar a imagem.'));
+      else resolve(blob);
+    }, 'image/webp', quality);
+  });
+}
+
+async function optimizeImageForUpload(file) {
+  if (!(file instanceof Blob) || !String(file.type || '').startsWith('image/')) {
+    throw new Error('Escolha um arquivo de imagem válido.');
+  }
+
+  const { image, objectUrl } = await loadImageForOptimization(file);
+  try {
+    const sourceWidth = image.naturalWidth;
+    const sourceHeight = image.naturalHeight;
+    if (!sourceWidth || !sourceHeight) throw new Error('A imagem selecionada está vazia ou danificada.');
+
+    const scale = Math.min(1, IMAGE_UPLOAD_MAX_DIMENSION / Math.max(sourceWidth, sourceHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const context = canvas.getContext('2d', { alpha:true });
+    if (!context) throw new Error('O navegador não conseguiu preparar a imagem.');
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    let optimizedBlob;
+    for (const quality of [0.82, 0.72, 0.62]) {
+      optimizedBlob = await exportCanvasAsWebp(canvas, quality);
+      if (optimizedBlob.size <= IMAGE_UPLOAD_TARGET_BYTES) break;
+    }
+
+    const originalAlreadySmaller = scale === 1 && file.size <= optimizedBlob.size;
+    if (originalAlreadySmaller) return file;
+    const originalName = String(file.name || 'imagem').replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'imagem';
+    return new File([optimizedBlob], `${originalName}.webp`, { type:'image/webp', lastModified:Date.now() });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 const Store = {
   async getProducts() {
     const { data, error } = await DB.from('products').select('id, name, description, ingredients, pastel_size, pastel_flavors, price, category, image_url, stock, min_stock, active, created_at').eq('active', true).order('name');
@@ -31,9 +93,10 @@ const Store = {
     return data;
   },
   async uploadProductImage(file) {
-    const extension = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const optimizedFile = await optimizeImageForUpload(file);
+    const extension = optimizedFile.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'webp';
     const path = `${Date.now()}-${crypto.randomUUID()}.${extension}`;
-    const { error } = await DB.storage.from('product-images').upload(path, file, { cacheControl:'3600', upsert:false, contentType:file.type });
+    const { error } = await DB.storage.from('product-images').upload(path, optimizedFile, { cacheControl:IMAGE_UPLOAD_CACHE_SECONDS, upsert:false, contentType:optimizedFile.type });
     if (error) throw error;
     const { data } = DB.storage.from('product-images').getPublicUrl(path);
     return data.publicUrl;
