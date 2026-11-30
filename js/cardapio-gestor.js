@@ -1,6 +1,7 @@
 'use strict';
 
 let menuProducts = [];
+let imageOptimizationRunning = false;
 
 function menuIcon(name, className = 'manager-icon') {
   return `<svg class="${className}" aria-hidden="true"><use href="#menu-icon-${name}"></use></svg>`;
@@ -23,6 +24,71 @@ function showMenuToast(message) {
   toast.innerHTML = `<span aria-hidden="true">${menuIcon('check')}</span><strong>${escapeHtml(message)}</strong>`;
   toast.classList.remove('hidden');
   setTimeout(() => toast.classList.add('hidden'), 3500);
+}
+
+function formatStorageBytes(value) {
+  const bytes = Math.max(0, Number(value) || 0);
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits:1 })} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits:2 })} MB`;
+}
+
+function setImageOptimizationBusy(busy) {
+  imageOptimizationRunning = busy;
+  document.getElementById('optimize-existing-images').disabled = busy;
+  document.getElementById('new-product-button').disabled = busy;
+  document.querySelectorAll('#menu-manager-grid button').forEach(button => { button.disabled = busy; });
+}
+
+function renderImageOptimizationProgress(progress) {
+  const bar = document.getElementById('image-optimization-bar');
+  const progressBox = document.getElementById('image-optimization-progress');
+  progressBox.classList.remove('hidden');
+  bar.max = Math.max(progress.total, 1);
+  bar.value = progress.processed;
+  document.getElementById('image-optimization-count').textContent = `${progress.processed}/${progress.total}`;
+  document.getElementById('image-optimization-status').textContent = progress.status === 'optimized'
+    ? `${progress.current} otimizada`
+    : progress.status === 'failed' ? `Falha em ${progress.current}` : `${progress.current} ignorada`;
+  document.getElementById('image-optimization-detail').textContent = progress.detail || 'Não feche esta página durante o processo.';
+}
+
+async function runExistingImageOptimization() {
+  if (imageOptimizationRunning) return;
+  const confirmed = confirm('O sistema baixará e otimizará todas as imagens antigas do Storage. Isso gera um pequeno tráfego uma única vez e pode levar alguns minutos. Os arquivos antigos serão mantidos como backup. Deseja continuar?');
+  if (!confirmed) return;
+
+  const button = document.getElementById('optimize-existing-images');
+  const progressBox = document.getElementById('image-optimization-progress');
+  const resultBox = document.getElementById('image-optimization-result');
+  setImageOptimizationBusy(true);
+  resultBox.className = 'image-optimization-result hidden';
+  resultBox.replaceChildren();
+  progressBox.classList.remove('hidden');
+  document.getElementById('image-optimization-bar').value = 0;
+  document.getElementById('image-optimization-bar').max = 1;
+  document.getElementById('image-optimization-count').textContent = '0/0';
+  document.getElementById('image-optimization-status').textContent = 'Preparando imagens...';
+  document.getElementById('image-optimization-detail').textContent = 'Não feche esta página durante o processo.';
+  button.innerHTML = `${menuIcon('upload')}<span>Otimizando...</span>`;
+
+  try {
+    const summary = await Store.optimizeExistingImages(renderImageOptimizationProgress);
+    const savedBytes = Math.max(0, summary.originalBytes - summary.optimizedBytes);
+    const savedPercent = summary.originalBytes > 0 ? Math.max(0, Math.round((savedBytes / summary.originalBytes) * 100)) : 0;
+    resultBox.className = `image-optimization-result${summary.failed ? ' is-warning' : ' is-success'}`;
+    resultBox.innerHTML = `<strong>${summary.optimized ? 'Otimização concluída' : 'Nenhuma imagem precisava ser alterada'}</strong>
+      <p><b>${summary.optimized}</b> otimizadas · <b>${summary.skipped}</b> já otimizadas ou externas · <b>${summary.failed}</b> falhas.</p>
+      ${summary.optimized ? `<p>Antes: <b>${formatStorageBytes(summary.originalBytes)}</b> · Depois: <b>${formatStorageBytes(summary.optimizedBytes)}</b> · Economia aproximada: <b>${formatStorageBytes(savedBytes)} (${savedPercent}%)</b>.</p><small>${summary.backups} arquivo(s) antigo(s) foram mantidos como backup e não são mais usados pelo cardápio.</small>` : ''}
+      ${summary.failures.length ? `<details><summary>Ver falhas</summary><ul>${summary.failures.map(failure => `<li><b>${escapeHtml(failure.label)}:</b> ${escapeHtml(failure.message)}</li>`).join('')}</ul></details>` : ''}`;
+    await loadMenuProducts();
+  } catch (error) {
+    resultBox.className = 'image-optimization-result is-error';
+    resultBox.innerHTML = `<strong>Não foi possível iniciar a otimização</strong><p>${escapeHtml(error?.message || 'Tente novamente.')}</p>`;
+  } finally {
+    setImageOptimizationBusy(false);
+    button.innerHTML = `${menuIcon('upload')}<span>Executar novamente</span>`;
+  }
 }
 
 function parseIngredients(value) {
@@ -255,6 +321,7 @@ document.getElementById('menu-manager-grid').addEventListener('click', async eve
 });
 
 document.getElementById('new-product-button').addEventListener('click', () => openProductModal());
+document.getElementById('optimize-existing-images').addEventListener('click', runExistingImageOptimization);
 document.getElementById('product-category').addEventListener('change', updateIngredientsField);
 document.getElementById('product-pastel-size').addEventListener('change', updateIngredientsField);
 document.getElementById('product-description').addEventListener('input', updateDescriptionCount);
@@ -275,6 +342,11 @@ document.getElementById('show-archived').addEventListener('change', renderMenuPr
 async function signOutMenuManager() { await DB.auth.signOut(); window.location.replace('index.html'); }
 document.getElementById('menu-manager-logout').addEventListener('click', signOutMenuManager);
 document.getElementById('menu-mobile-logout').addEventListener('click', signOutMenuManager);
+window.addEventListener('beforeunload', event => {
+  if (!imageOptimizationRunning) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 (async () => {
   const role = await verifyMenuManager();

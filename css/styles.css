@@ -2106,6 +2106,67 @@ body { min-height: 100vh; }
   font-size: 0.69rem;
 }
 .menu-editor-shell .menu-editor-summary strong { color: #9A3412; font-family: var(--font-mono); font-size: 0.72rem; }
+.menu-editor-shell .image-optimization-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 20px;
+  margin-bottom: 20px;
+  padding: 18px;
+  border: 1px solid #FED7AA;
+  border-radius: 14px;
+  background: #FFF7ED;
+}
+.menu-editor-shell .image-optimization-copy { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.menu-editor-shell .image-optimization-copy > span {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #FFEDD5;
+  color: #9A3412;
+}
+.menu-editor-shell .image-optimization-copy strong { color: var(--dark); font-size: 0.95rem; }
+.menu-editor-shell .image-optimization-copy p { max-width: 720px; margin-top: 3px; color: #57534E; font-size: 0.875rem; line-height: 1.45; }
+.menu-editor-shell .image-optimization-button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #C2410C;
+  border-radius: 10px;
+  background: var(--white);
+  color: #9A3412;
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.menu-editor-shell .image-optimization-button:hover:not(:disabled) { background: #FFEDD5; }
+.menu-editor-shell .image-optimization-button:disabled { border-color: #D6D3D1; color: #78716C; cursor: wait; }
+.menu-editor-shell .image-optimization-button .manager-icon { width: 18px; height: 18px; }
+.menu-editor-shell .image-optimization-progress,
+.menu-editor-shell .image-optimization-result { grid-column: 1 / -1; }
+.menu-editor-shell .image-optimization-progress { display: grid; gap: 7px; padding-top: 14px; border-top: 1px solid #FED7AA; }
+.menu-editor-shell .image-optimization-progress.hidden,
+.menu-editor-shell .image-optimization-result.hidden { display: none; }
+.menu-editor-shell .image-optimization-progress > div { display: flex; justify-content: space-between; gap: 12px; color: #44403C; font-size: 0.875rem; }
+.menu-editor-shell .image-optimization-progress > div span { font-family: var(--font-mono); }
+.menu-editor-shell .image-optimization-progress progress { width: 100%; height: 12px; accent-color: var(--brand); }
+.menu-editor-shell .image-optimization-progress small { color: #78716C; font-size: 0.8rem; }
+.menu-editor-shell .image-optimization-result { padding: 13px 14px; border: 1px solid #BBF7D0; border-radius: 10px; background: #F0FDF4; color: #166534; }
+.menu-editor-shell .image-optimization-result.is-warning { border-color: #FDE68A; background: #FFFBEB; color: #92400E; }
+.menu-editor-shell .image-optimization-result.is-error { border-color: #FECACA; background: #FEF2F2; color: #991B1B; }
+.menu-editor-shell .image-optimization-result strong { font-size: 0.9rem; }
+.menu-editor-shell .image-optimization-result p { margin-top: 4px; font-size: 0.875rem; line-height: 1.45; }
+.menu-editor-shell .image-optimization-result small { display: block; margin-top: 5px; font-size: 0.8rem; }
+.menu-editor-shell .image-optimization-result details { margin-top: 9px; font-size: 0.82rem; }
+.menu-editor-shell .image-optimization-result summary { cursor: pointer; font-weight: 800; }
+.menu-editor-shell .image-optimization-result ul { margin: 7px 0 0 18px; }
 .menu-editor-shell .menu-toolbar { gap: 10px; margin-bottom: 20px; }
 .menu-editor-shell .menu-search-wrap {
   min-height: 44px;
@@ -2400,6 +2461,8 @@ body { min-height: 100vh; }
   .menu-editor-shell .menu-editor-intro { gap: 14px; padding: 14px; }
   .menu-editor-shell .menu-editor-summary { width: 100%; overflow-x: auto; padding-bottom: 3px; }
   .menu-editor-shell .menu-editor-summary span { flex: 0 0 auto; }
+  .menu-editor-shell .image-optimization-panel { grid-template-columns: 1fr; padding: 14px; }
+  .menu-editor-shell .image-optimization-button { width: 100%; }
   .menu-editor-shell .menu-filter,
   .menu-editor-shell .menu-archived-toggle { width: 100%; }
   .menu-editor-shell .menu-manager-grid { grid-template-columns: 1fr; gap: 14px; }

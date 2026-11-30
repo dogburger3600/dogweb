@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="dogburger.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261116-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20261130-1" />
 </head>
 <body class="menu-editor-page app-pattern-background">
   <div class="menu-manager-loading" id="menu-manager-loading">Verificando acesso...</div>
@@ -68,6 +68,16 @@
         <section class="menu-editor-intro">
           <div><span aria-hidden="true"><svg class="manager-icon"><use href="#menu-icon-products"></use></svg></span><div><strong>Produtos do cardápio</strong><p>Cadastre, edite e organize a apresentação dos itens disponíveis aos clientes.</p></div></div>
           <div class="menu-editor-summary" id="menu-editor-summary" aria-live="polite"></div>
+        </section>
+        <section class="image-optimization-panel" aria-labelledby="image-optimization-title">
+          <div class="image-optimization-copy"><span aria-hidden="true"><svg class="manager-icon"><use href="#menu-icon-image"></use></svg></span><div><strong id="image-optimization-title">Otimizar imagens existentes</strong><p>Reduza de uma vez as fotos de produtos ativos, desativados e do pop-up. Os arquivos antigos permanecerão como backup.</p></div></div>
+          <button class="image-optimization-button" id="optimize-existing-images" type="button" data-capability="manageMenu" data-capability-mode="disable"><svg class="manager-icon" aria-hidden="true"><use href="#menu-icon-upload"></use></svg><span>Iniciar otimização</span></button>
+          <div class="image-optimization-progress hidden" id="image-optimization-progress" role="status" aria-live="polite">
+            <div><strong id="image-optimization-status">Preparando imagens...</strong><span id="image-optimization-count">0/0</span></div>
+            <progress id="image-optimization-bar" value="0" max="1">0%</progress>
+            <small id="image-optimization-detail">Não feche esta página durante o processo.</small>
+          </div>
+          <div class="image-optimization-result hidden" id="image-optimization-result" aria-live="polite"></div>
         </section>
         <div class="menu-toolbar">
           <label class="menu-search-wrap" for="menu-search"><svg class="manager-icon" aria-hidden="true"><use href="#menu-icon-search"></use></svg><input id="menu-search" type="search" placeholder="Buscar por nome ou descrição" /></label>
@@ -152,8 +162,8 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js?v=20261108-1"></script>
-  <script src="js/store.js?v=20261130-1"></script>
+  <script src="js/store.js?v=20261130-2"></script>
   <script src="js/ui-capabilities.js"></script>
-  <script src="js/cardapio-gestor.js?v=20261116-3"></script>
+  <script src="js/cardapio-gestor.js?v=20261130-1"></script>
 </body>
 </html>

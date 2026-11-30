@@ -3,6 +3,8 @@
 const IMAGE_UPLOAD_MAX_DIMENSION = 1280;
 const IMAGE_UPLOAD_TARGET_BYTES = 700 * 1024;
 const IMAGE_UPLOAD_CACHE_SECONDS = '31536000';
+const OPTIMIZED_IMAGE_FOLDER = 'optimized-v1';
+const IMAGE_MIGRATION_MAX_SOURCE_BYTES = 20 * 1024 * 1024;
 
 function loadImageForOptimization(file) {
   return new Promise((resolve, reject) => {
@@ -62,6 +64,35 @@ async function optimizeImageForUpload(file) {
   }
 }
 
+function productImageStoragePath(value) {
+  try {
+    const url = new URL(String(value || ''));
+    const expectedOrigin = new URL(SUPABASE_URL).origin;
+    const prefix = '/storage/v1/object/public/product-images/';
+    if (url.origin !== expectedOrigin || !url.pathname.startsWith(prefix)) return null;
+    const encodedPath = url.pathname.slice(prefix.length);
+    return encodedPath ? decodeURIComponent(encodedPath) : null;
+  } catch {
+    return null;
+  }
+}
+
+function imageMimeType(path, responseType) {
+  if (String(responseType || '').startsWith('image/')) return responseType;
+  const extension = String(path || '').split('.').pop().toLowerCase();
+  return ({ jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif' })[extension] || '';
+}
+
+async function uploadOptimizedImage(file) {
+  const optimizedFile = await optimizeImageForUpload(file);
+  const extension = optimizedFile.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'webp';
+  const path = `${OPTIMIZED_IMAGE_FOLDER}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+  const { error } = await DB.storage.from('product-images').upload(path, optimizedFile, { cacheControl:IMAGE_UPLOAD_CACHE_SECONDS, upsert:false, contentType:optimizedFile.type });
+  if (error) throw error;
+  const { data } = DB.storage.from('product-images').getPublicUrl(path);
+  return { publicUrl:data.publicUrl, path, originalBytes:file.size, uploadedBytes:optimizedFile.size };
+}
+
 const Store = {
   async getProducts() {
     const { data, error } = await DB.from('products').select('id, name, description, ingredients, pastel_size, pastel_flavors, price, category, image_url, stock, min_stock, active, created_at').eq('active', true).order('name');
@@ -93,13 +124,71 @@ const Store = {
     return data;
   },
   async uploadProductImage(file) {
-    const optimizedFile = await optimizeImageForUpload(file);
-    const extension = optimizedFile.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'webp';
-    const path = `${Date.now()}-${crypto.randomUUID()}.${extension}`;
-    const { error } = await DB.storage.from('product-images').upload(path, optimizedFile, { cacheControl:IMAGE_UPLOAD_CACHE_SECONDS, upsert:false, contentType:optimizedFile.type });
-    if (error) throw error;
-    const { data } = DB.storage.from('product-images').getPublicUrl(path);
-    return data.publicUrl;
+    return (await uploadOptimizedImage(file)).publicUrl;
+  },
+  async optimizeExistingImages(onProgress) {
+    const products = await Store.getAllProducts();
+    const { data:canManagePopup, error:popupCapabilityError } = await DB.rpc('has_capability', { p_capability:'manage_popup' });
+    const popup = !popupCapabilityError && canManagePopup === true
+      ? await Store.getPopupSettings().catch(() => null)
+      : null;
+    const targets = products.filter(product => product.img).map(product => ({ type:'product', id:product.id, label:product.name, url:product.img }));
+    if (popup?.image_url) targets.push({ type:'popup', id:popup.id, label:'Pop-up inicial', url:popup.image_url });
+
+    const summary = { total:targets.length, processed:0, optimized:0, skipped:0, failed:0, originalBytes:0, optimizedBytes:0, backups:0, failures:[] };
+    const report = (target, status, detail = '') => {
+      summary.processed += 1;
+      try { onProgress?.({ ...summary, current:target.label, status, detail }); }
+      catch { /* O progresso visual nunca deve interromper a migração. */ }
+    };
+
+    for (const target of targets) {
+      const oldPath = productImageStoragePath(target.url);
+      if (!oldPath) {
+        summary.skipped += 1;
+        report(target, 'skipped', 'Imagem externa ou fora do Storage do projeto');
+        continue;
+      }
+      if (oldPath.startsWith(`${OPTIMIZED_IMAGE_FOLDER}/`)) {
+        summary.skipped += 1;
+        report(target, 'skipped', 'Já otimizada');
+        continue;
+      }
+
+      let uploaded = null;
+      try {
+        const response = await fetch(target.url, { cache:'no-store', credentials:'omit' });
+        if (!response.ok) throw new Error(`não foi possível baixar a imagem (${response.status})`);
+        const declaredLength = Number(response.headers.get('content-length'));
+        if (Number.isFinite(declaredLength) && declaredLength > IMAGE_MIGRATION_MAX_SOURCE_BYTES) throw new Error('imagem maior que 20 MB');
+        const sourceBlob = await response.blob();
+        if (!sourceBlob.size || sourceBlob.size > IMAGE_MIGRATION_MAX_SOURCE_BYTES) throw new Error('imagem vazia ou maior que 20 MB');
+        const mimeType = imageMimeType(oldPath, sourceBlob.type);
+        if (!mimeType) throw new Error('formato de imagem não reconhecido');
+        const fileName = oldPath.split('/').pop() || `imagem-${target.id}`;
+        const sourceFile = new File([sourceBlob], fileName, { type:mimeType, lastModified:Date.now() });
+        uploaded = await uploadOptimizedImage(sourceFile);
+
+        const updateResult = target.type === 'product'
+          ? await DB.from('products').update({ image_url:uploaded.publicUrl }).eq('id', target.id).select('id, image_url').single()
+          : await DB.from('site_popup').update({ image_url:uploaded.publicUrl }).eq('id', target.id).select('id, image_url').single();
+        if (updateResult.error || updateResult.data?.image_url !== uploaded.publicUrl) {
+          throw updateResult.error || new Error('o banco não confirmou a nova imagem');
+        }
+
+        summary.optimized += 1;
+        summary.backups += 1;
+        summary.originalBytes += uploaded.originalBytes;
+        summary.optimizedBytes += uploaded.uploadedBytes;
+        report(target, 'optimized');
+      } catch (error) {
+        if (uploaded?.path) await DB.storage.from('product-images').remove([uploaded.path]).catch(() => {});
+        summary.failed += 1;
+        summary.failures.push({ label:target.label, message:error?.message || 'Falha desconhecida' });
+        report(target, 'failed', error?.message || 'Falha desconhecida');
+      }
+    }
+    return summary;
   },
   async getActivePopup() {
     const { data, error } = await DB.from('site_popup').select('*').eq('id', 1).maybeSingle();
