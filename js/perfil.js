@@ -2,6 +2,7 @@
 
 let currentProfile = null;
 let profileOrders = [];
+let currentLoyaltyReward = null;
 
 const PROFILE_ICON_PATHS = Object.freeze({
   pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -134,14 +135,18 @@ async function repeatOrder(orderId, button) {
 
 async function loadOrderHistory() {
   const list = document.getElementById('profile-orders-list');
-  const [pointCreditsResult, cancellationsResult] = await Promise.all([
+  const [pointCreditsResult, redemptionsResult, cancellationsResult] = await Promise.all([
     DB.from('loyalty_point_credits')
       .select('order_id, eligible_amount, points_awarded, credited_at')
       .order('credited_at', { ascending:false }),
+    DB.from('loyalty_point_redemptions')
+      .select('order_id, product_name, points_spent, status, redeemed_at, refunded_at')
+      .order('redeemed_at', { ascending:false }),
     DB.rpc('get_my_order_cancellations'),
   ]);
   const { data:pointCredits, error:pointCreditsError } = pointCreditsResult;
   const creditsByOrder = new Map((pointCreditsError ? [] : pointCredits || []).map(credit => [credit.order_id, credit]));
+  const redemptionsByOrder = new Map((redemptionsResult.error ? [] : redemptionsResult.data || []).map(redemption => [Number(redemption.order_id), redemption]));
   const cancellationsByOrder = new Map((cancellationsResult.error ? [] : cancellationsResult.data || []).map(cancellation => [Number(cancellation.order_id), cancellation]));
   let { data: orders, error } = await DB.from('orders')
     .select('id, status, note, created_at, delivery_address, payment_method, change_for, fulfillment_method, subtotal, delivery_fee, total, eta_min, eta_max, order_items(product_id, product_name, quantity, unit_price, removed_ingredients, selected_addons, selected_pastel_flavor, selected_pastel_ingredients)')
@@ -170,7 +175,8 @@ async function loadOrderHistory() {
 
   profileOrders = orders.map(order => ({
     ...order,
-    repeatable:['entregue', 'cancelado'].includes(order.status) || cancellationsByOrder.has(Number(order.id)),
+    repeatable:order.payment_method !== 'fidelidade'
+      && (['entregue', 'cancelado'].includes(order.status) || cancellationsByOrder.has(Number(order.id))),
   }));
   orders = profileOrders;
 
@@ -185,10 +191,11 @@ async function loadOrderHistory() {
     pronto:{ label:'Pronto', color:'#16A34A', bg:'#DCFCE7' }, entregue:{ label:'Entregue', color:'#78716C', bg:'#F5F5F4' },
     cancelado:{ label:'Cancelado', color:'#B91C1C', bg:'#FEE2E2' },
   };
-  const paymentLabels = { pix:'Pix', credito:'Crédito', debito:'Débito', dinheiro:'Dinheiro' };
+  const paymentLabels = { pix:'Pix', credito:'Crédito', debito:'Débito', dinheiro:'Dinheiro', fidelidade:'Pontos de fidelidade' };
 
   list.innerHTML = orders.map(order => {
     const pointCredit = creditsByOrder.get(order.id);
+    const redemption = redemptionsByOrder.get(Number(order.id));
     const cancellation = cancellationsByOrder.get(Number(order.id));
     const legacyTotal = order.order_items.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0);
     const subtotal = order.subtotal == null ? null : Number(order.subtotal);
@@ -217,23 +224,95 @@ async function loadOrderHistory() {
       <div><span class="history-item-name">${escapeProfileHtml(item.product_name || `Produto #${item.product_id}`)}</span><small class="history-item-unit">R$ ${Number(item.unit_price).toLocaleString('pt-BR', {minimumFractionDigits:2})} cada</small>${item.removed_ingredients ? `<small class="history-item-removal">Sem: ${escapeProfileHtml(item.removed_ingredients)}</small>` : ''}${Array.isArray(item.selected_addons) && item.selected_addons.length ? `<small class="history-item-addons">Adicionais: ${item.selected_addons.map(addon => `${escapeProfileHtml(addon.name)} (+ R$ ${Number(addon.price).toLocaleString('pt-BR', {minimumFractionDigits:2})})`).join(', ')}</small>` : ''}${item.selected_pastel_flavor ? `<small class="history-item-pastel">Sabor: ${escapeProfileHtml(item.selected_pastel_flavor)}</small>` : ''}${Array.isArray(item.selected_pastel_ingredients) && item.selected_pastel_ingredients.length ? `<small class="history-item-pastel">Ingredientes: ${item.selected_pastel_ingredients.map(escapeProfileHtml).join(', ')}</small>` : ''}</div>
       <span class="history-item-price">R$ ${(Number(item.unit_price) * item.quantity).toLocaleString('pt-BR', {minimumFractionDigits:2})}</span>
     </div>`).join('');
-    const pointsSummary = pointCredit ? `<div class="history-order-points"><strong>+${Number(pointCredit.points_awarded) || 0} ${Number(pointCredit.points_awarded) === 1 ? 'ponto' : 'pontos'}</strong><span>Creditados após a entrega · regra de 1 ponto a cada R$ 10</span></div>` : '';
+    const pointsSummary = pointCredit && Number(pointCredit.points_awarded) > 0 ? `<div class="history-order-points"><strong>+${Number(pointCredit.points_awarded)} ${Number(pointCredit.points_awarded) === 1 ? 'ponto' : 'pontos'}</strong><span>Creditados após a entrega · regra de 1 ponto a cada R$ 10</span></div>` : '';
+    const redemptionSummary = redemption ? `<div class="history-order-redemption ${redemption.status === 'refunded' ? 'is-refunded' : ''}"><strong>${redemption.status === 'refunded' ? `+${Number(redemption.points_spent)} pontos devolvidos` : `−${Number(redemption.points_spent)} pontos`}</strong><span>${redemption.status === 'refunded' ? 'Resgate estornado após o cancelamento' : `${escapeProfileHtml(redemption.product_name || 'X-EGG')} resgatado para retirada`}</span></div>` : '';
     const cancellationSummary = cancellation ? `<div class="history-detail"><span>${profileIcon('note')}</span><span><strong>Pedido cancelado</strong>${cancellation.reason ? ` · ${escapeProfileHtml(cancellation.reason)}` : ''}${cancellation.cancelled_at ? ` · ${new Date(cancellation.cancelled_at).toLocaleString('pt-BR', { dateStyle:'short', timeStyle:'short' })}` : ''}</span></div>` : '';
     const repeatAction = order.repeatable ? `<div class="history-order-actions"><button class="history-repeat-button" type="button" data-repeat-order-id="${Number(order.id)}">${profileIcon('repeat')}<span>Pedir novamente</span></button></div>` : '';
+    const paymentSummary = order.payment_method === 'fidelidade'
+      ? 'Resgate pago com pontos de fidelidade'
+      : order.payment_method
+        ? `Pagamento na entrega: ${paymentLabels[order.payment_method] || order.payment_method}${order.payment_method === 'dinheiro' && order.change_for !== null ? ` · troco para R$ ${Number(order.change_for).toLocaleString('pt-BR', {minimumFractionDigits:2})}` : ''}`
+        : '';
     return `<article class="history-order">
       <div class="history-order-summary">
         <div class="history-order-main"><span class="history-order-number">PED-${String(order.id).padStart(3,'0')}</span><time class="history-order-date">${date}</time></div>
         <span class="status-badge" style="background:${status.bg};color:${status.color}">${status.label}</span>
         <strong class="history-order-total">R$ ${total.toLocaleString('pt-BR', {minimumFractionDigits:2})}</strong>
       </div>
-      <div class="history-order-body">${items}${financialSummary}${pointsSummary}<div class="history-order-details">
+      <div class="history-order-body">${items}${financialSummary}${pointsSummary}${redemptionSummary}<div class="history-order-details">
         <div class="history-detail"><span>${profileIcon('pin')}</span><span>${escapeProfileHtml(address)}</span></div>
-        ${order.payment_method ? `<div class="history-detail"><span>${profileIcon('payment')}</span><span>Pagamento na entrega: ${paymentLabels[order.payment_method] || order.payment_method}${order.payment_method === 'dinheiro' && order.change_for !== null ? ` · troco para R$ ${Number(order.change_for).toLocaleString('pt-BR', {minimumFractionDigits:2})}` : ''}</span></div>` : ''}
+        ${paymentSummary ? `<div class="history-detail"><span>${profileIcon('payment')}</span><span>${escapeProfileHtml(paymentSummary)}</span></div>` : ''}
         ${cancellationSummary}
         ${order.note ? `<div class="history-detail"><span>${profileIcon('note')}</span><span>${escapeProfileHtml(order.note)}</span></div>` : ''}
       </div>${repeatAction}</div>
     </article>`;
   }).join('');
+}
+
+function renderLoyaltyReward(reward) {
+  const container = document.getElementById('loyalty-reward');
+  const status = document.getElementById('loyalty-reward-status');
+  const progress = document.getElementById('loyalty-progress-bar');
+  const button = document.getElementById('loyalty-redeem-button');
+  const balance = Math.max(0, Number(reward?.points_balance ?? currentProfile?.points ?? 0));
+  const missingPoints = Math.max(0, 20 - balance);
+  progress.style.width = `${Math.min(100, (balance / 20) * 100)}%`;
+  container.setAttribute('aria-busy', 'false');
+  button.disabled = true;
+
+  if (!reward) {
+    status.textContent = 'Resgate ainda não configurado.';
+  } else if (!reward.product_id) {
+    status.textContent = 'Cadastre e ative o X-EGG para liberar a recompensa.';
+  } else if (!reward.pickup_enabled) {
+    status.textContent = 'A retirada no local está indisponível no momento.';
+  } else if (!reward.store_open) {
+    status.textContent = 'O resgate fica disponível durante o horário de funcionamento.';
+  } else if (Number(reward.stock) < 1) {
+    status.textContent = 'X-EGG temporariamente sem estoque.';
+  } else if (missingPoints > 0) {
+    status.textContent = `Faltam ${missingPoints} ${missingPoints === 1 ? 'ponto' : 'pontos'} para resgatar.`;
+  } else {
+    status.textContent = 'Você já pode resgatar para retirada no local.';
+    button.disabled = false;
+  }
+}
+
+async function loadLoyaltyReward() {
+  try {
+    currentLoyaltyReward = await Store.getLoyaltyReward();
+    if (currentProfile && Number.isFinite(Number(currentLoyaltyReward?.points_balance))) {
+      currentProfile.points = Number(currentLoyaltyReward.points_balance);
+      document.getElementById('profile-points').textContent = currentProfile.points;
+    }
+    renderLoyaltyReward(currentLoyaltyReward);
+  } catch {
+    currentLoyaltyReward = null;
+    renderLoyaltyReward(null);
+  }
+}
+
+async function redeemLoyaltyReward() {
+  const button = document.getElementById('loyalty-redeem-button');
+  if (button.disabled || !currentLoyaltyReward?.eligible) return;
+  if (!confirm('Trocar 20 pontos por 1 X-EGG? Será criado um pedido para retirada no local.')) return;
+
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Resgatando...';
+  try {
+    const result = await Store.redeemXEggReward();
+    currentProfile.points = Number(result.points_balance);
+    document.getElementById('profile-points').textContent = currentProfile.points;
+    showProfileToast(`${result.product_name || 'X-EGG'} resgatado! Acompanhe o ${result.order_code || 'pedido'} abaixo.`);
+    await Promise.all([loadLoyaltyReward(), loadOrderHistory()]);
+    document.getElementById('meus-pedidos')?.scrollIntoView({ behavior:'smooth', block:'start' });
+  } catch (error) {
+    alert(error?.message || 'Não foi possível concluir o resgate. Seus pontos não foram alterados.');
+    await loadLoyaltyReward();
+  } finally {
+    button.textContent = originalLabel;
+  }
 }
 
 async function loadProfile() {
@@ -275,7 +354,7 @@ async function loadProfile() {
   document.getElementById('profile-points').textContent = profile.points ?? 0;
   document.getElementById('profile-member').textContent = `Cliente desde ${createdAt}`;
   document.getElementById('profile-content').classList.remove('hidden');
-  await loadOrderHistory();
+  await Promise.all([loadOrderHistory(), loadLoyaltyReward()]);
   if (window.location.hash === '#meus-pedidos') {
     requestAnimationFrame(() => document.getElementById('meus-pedidos')?.scrollIntoView({ behavior:'smooth', block:'start' }));
   }
@@ -318,6 +397,7 @@ document.getElementById('profile-edit-phone').addEventListener('input', event =>
 
 document.getElementById('profile-edit-button').addEventListener('click', openProfileEdit);
 document.getElementById('profile-edit-cancel').addEventListener('click', closeProfileEdit);
+document.getElementById('loyalty-redeem-button').addEventListener('click', redeemLoyaltyReward);
 document.getElementById('profile-orders-list').addEventListener('click', event => {
   const button = event.target.closest('[data-repeat-order-id]');
   if (button) repeatOrder(Number(button.dataset.repeatOrderId), button);

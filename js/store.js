@@ -278,6 +278,19 @@ const Store = {
     return { order_id:orderId, order_code:`PED-${String(orderId).padStart(3,'0')}`, fulfillment_method:data.fulfillment_method,
       subtotal:Number(data.subtotal), delivery_fee:Number(data.delivery_fee), total:Number(data.total), eta_min:Number(data.eta_min), eta_max:Number(data.eta_max) };
   },
+  async getLoyaltyReward() {
+    const { data, error } = await DB.rpc('get_my_loyalty_reward');
+    if (error) throw error;
+    return data;
+  },
+  async redeemXEggReward() {
+    const { data, error } = await DB.rpc('redeem_x_egg_reward');
+    if (error) throw error;
+    if (!Number.isInteger(Number(data?.order_id)) || Number(data?.points_spent) !== 20 || !Number.isInteger(Number(data?.points_balance))) {
+      throw new Error('O servidor não confirmou o resgate corretamente.');
+    }
+    return data;
+  },
   async getStockMovements(limit = 20) {
     const { data, error } = await DB.from('product_stock_movements').select('id, product_id, quantity_delta, resulting_stock, reason, order_id, note, created_at').order('created_at', { ascending:false }).limit(limit);
     if (error) throw error;
@@ -344,7 +357,7 @@ const CATEGORIES = [
 const CAT_MAP = { lanches:{label:'Lanches',emoji:'🍔'}, pasteis:{label:'Pastéis',emoji:'🥟'}, combos:{label:'Combos',emoji:'🍟'}, sucos:{label:'Sucos',emoji:'🍊'}, refrigerantes:{label:'Refrigerantes',emoji:'🥤'}, sobremesas:{label:'Sobremesas',emoji:'🍨'} };
 const STATUS_META = { pendente:{label:'Pendente',color:'#D97706',bg:'#FEF3C7'}, preparando:{label:'Preparando',color:'#2563EB',bg:'#DBEAFE'}, pronto:{label:'Pronto',color:'#16A34A',bg:'#DCFCE7'}, entregue:{label:'Entregue',color:'#78716C',bg:'#F5F5F4'} };
 const NEXT_STATUS = { pendente:'preparando', preparando:'pronto', pronto:'entregue' };
-const PAYMENT_LABELS = { pix:'Pix', credito:'Crédito', debito:'Débito', dinheiro:'Dinheiro' };
+const PAYMENT_LABELS = { pix:'Pix', credito:'Crédito', debito:'Débito', dinheiro:'Dinheiro', fidelidade:'Pontos de fidelidade' };
 const EXPENSE_LABELS = { insumos:'Insumos', funcionarios:'Funcionários', aluguel:'Aluguel', outros:'Outros' };
 
 function fmt(n) { return Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 }); }

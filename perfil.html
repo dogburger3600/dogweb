@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="dogburger.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261116-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20261130-3" />
 </head>
 <body class="profile-page app-pattern-background">
   <header class="c-header large-logo-header customer-page-header">
@@ -39,11 +39,22 @@
 
       <div class="profile-grid">
         <article class="points-card">
-          <div class="points-icon"><svg class="customer-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg></div>
-          <div>
-            <span class="points-label">Seus pontos</span>
-            <strong><span id="profile-points">0</span> pontos</strong>
-            <p>Ganhe 1 ponto a cada R$ 10 gastos. O crédito acontece somente depois que o pedido for entregue.</p>
+          <div class="points-card-balance">
+            <div class="points-icon"><svg class="customer-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg></div>
+            <div>
+              <span class="points-label">Seus pontos</span>
+              <strong class="points-balance"><span id="profile-points">0</span> pontos</strong>
+              <p>Ganhe 1 ponto a cada R$ 10 gastos. O crédito acontece somente depois que o pedido for entregue.</p>
+            </div>
+          </div>
+          <div class="loyalty-reward" id="loyalty-reward" aria-busy="true">
+            <div class="loyalty-reward-copy">
+              <span>Recompensa</span>
+              <strong>X-EGG por 20 pontos</strong>
+              <small id="loyalty-reward-status" role="status" aria-live="polite">Consultando disponibilidade...</small>
+            </div>
+            <div class="loyalty-progress" aria-hidden="true"><span id="loyalty-progress-bar"></span></div>
+            <button class="loyalty-redeem-button" id="loyalty-redeem-button" type="button" disabled>Trocar 20 pontos</button>
           </div>
         </article>
 
@@ -136,7 +147,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js?v=20261108-1"></script>
   <script src="js/phone.js"></script>
-  <script src="js/store.js?v=20261130-2"></script>
-  <script src="js/perfil.js?v=20261116-3"></script>
+  <script src="js/store.js?v=20261130-3"></script>
+  <script src="js/perfil.js?v=20261130-1"></script>
 </body>
 </html>
