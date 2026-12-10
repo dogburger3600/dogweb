@@ -81,6 +81,18 @@ function cartCount() {
   return cart.reduce((s, i) => s + i.qty, 0);
 }
 
+function createCartLineId(productId) {
+  const randomPart = typeof globalThis.crypto?.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `cart-${productId}-${randomPart}`;
+}
+
+function findCartItemIndex(lineId) {
+  const key = String(lineId);
+  return cart.findIndex(item => String(item.lineId || '') === key);
+}
+
 function requiredPastelIngredients(product) {
   if (product?.category !== 'pasteis') return 0;
   return product.pastelSize === 'medio' ? 3 : product.pastelSize === 'grande' ? 2 : product.pastelSize === 'doce' ? 1 : 0;
@@ -107,13 +119,20 @@ function safeProductImageUrl(value) {
 }
 
 function saveCart() {
-  sessionStorage.setItem('dogburger_cart', JSON.stringify(cart.map(item => ({ pid:item.product.id, qty:item.qty, removedIngredients:item.removedIngredients || '', selectedAddonIds:item.selectedAddonIds || [], selectedPastelFlavor:item.selectedPastelFlavor || '', selectedPastelIngredients:item.selectedPastelIngredients || [] }))));
+  sessionStorage.setItem('dogburger_cart', JSON.stringify(cart.map(item => ({ lineId:item.lineId, pid:item.product.id, qty:item.qty, removedIngredients:item.removedIngredients || '', selectedAddonIds:item.selectedAddonIds || [], selectedPastelFlavor:item.selectedPastelFlavor || '', selectedPastelIngredients:item.selectedPastelIngredients || [] }))));
 }
 
 function restoreCart() {
   try {
     const saved = JSON.parse(sessionStorage.getItem('dogburger_cart') || '[]');
-    cart = saved.map(item => ({ product:getProduct(item.pid), qty:item.qty, removedIngredients:String(item.removedIngredients || '').slice(0,120), selectedAddonIds:[...new Set(Array.isArray(item.selectedAddonIds) ? item.selectedAddonIds.map(Number).filter(Number.isInteger) : [])].slice(0,10), selectedPastelFlavor:String(item.selectedPastelFlavor || '').slice(0,80), selectedPastelIngredients:[...new Set(Array.isArray(item.selectedPastelIngredients) ? item.selectedPastelIngredients.map(String) : [])].slice(0,3) })).filter(item => item.product && item.qty > 0);
+    const usedLineIds = new Set();
+    cart = saved.map(item => {
+      const product = getProduct(item.pid);
+      let lineId = String(item.lineId || '');
+      if (!lineId || usedLineIds.has(lineId)) lineId = createCartLineId(item.pid);
+      usedLineIds.add(lineId);
+      return { lineId, product, qty:item.qty, removedIngredients:String(item.removedIngredients || '').slice(0,120), selectedAddonIds:[...new Set(Array.isArray(item.selectedAddonIds) ? item.selectedAddonIds.map(Number).filter(Number.isInteger) : [])].slice(0,10), selectedPastelFlavor:String(item.selectedPastelFlavor || '').slice(0,80), selectedPastelIngredients:[...new Set(Array.isArray(item.selectedPastelIngredients) ? item.selectedPastelIngredients.map(String) : [])].slice(0,3) };
+    }).filter(item => item.product && item.qty > 0);
     cart.forEach(item => {
       if (item.product.category !== 'lanches') {
         item.removedIngredients = '';
@@ -252,7 +271,9 @@ function addToCart(pid) {
     showToast('Este produto está esgotado.');
     return;
   }
-  const existing = cart.find(i => i.product.id === pid);
+  // Pastéis personalizados precisam ser linhas independentes: duas unidades
+  // do mesmo pastel podem ter ingredientes/sabores diferentes.
+  const existing = product.category === 'pasteis' ? null : cart.find(i => i.product.id === pid);
   if (existing) {
     if (product.category === 'lanches' && existing.qty >= Number(product.stock)) {
       showToast('Quantidade disponível atingida.');
@@ -260,7 +281,7 @@ function addToCart(pid) {
     }
     existing.qty++;
   } else {
-    cart.push({ product, qty: 1, removedIngredients: '', selectedAddonIds: [], selectedPastelFlavor:'', selectedPastelIngredients:[] });
+    cart.push({ lineId:createCartLineId(pid), product, qty: 1, removedIngredients: '', selectedAddonIds: [], selectedPastelFlavor:'', selectedPastelIngredients:[] });
   }
   updateCartBadge();
   renderCartItems();
@@ -268,7 +289,7 @@ function addToCart(pid) {
 }
 
 function updateQty(pid, delta) {
-  const idx = cart.findIndex(i => i.product.id === pid);
+  const idx = findCartItemIndex(pid);
   if (idx === -1) return;
 
   const nextQuantity = cart[idx].qty + delta;
@@ -284,7 +305,7 @@ function updateQty(pid, delta) {
 }
 
 function toggleIngredientRemoval(pid, ingredientIndex, checked) {
-  const item = cart.find(cartItem => cartItem.product.id === pid);
+  const item = cart[findCartItemIndex(pid)];
   if (!item) return;
   const ingredient = item.product.ingredients?.[ingredientIndex];
   if (!ingredient || item.product.category !== 'lanches') return;
@@ -296,7 +317,7 @@ function toggleIngredientRemoval(pid, ingredientIndex, checked) {
 }
 
 function toggleCartAddon(pid, addonId, checked) {
-  const item = cart.find(cartItem => cartItem.product.id === pid);
+  const item = cart[findCartItemIndex(pid)];
   const addon = getAddon(addonId);
   if (!item || !addon || item.product.category !== 'lanches') return;
   const selected = new Set(item.selectedAddonIds || []);
@@ -308,7 +329,7 @@ function toggleCartAddon(pid, addonId, checked) {
 }
 
 function selectPastelFlavor(pid, flavorIndex) {
-  const item = cart.find(cartItem => cartItem.product.id === pid);
+  const item = cart[findCartItemIndex(pid)];
   const flavor = item?.product.pastelFlavors?.[flavorIndex];
   if (!item || item.product.category !== 'pasteis' || !item.product.pastelFlavors.includes(flavor)) return;
   item.selectedPastelFlavor = flavor;
@@ -317,7 +338,7 @@ function selectPastelFlavor(pid, flavorIndex) {
 }
 
 function togglePastelIngredient(pid, ingredientIndex, checked) {
-  const item = cart.find(cartItem => cartItem.product.id === pid);
+  const item = cart[findCartItemIndex(pid)];
   const ingredient = item?.product.ingredients?.[ingredientIndex];
   if (!item || !ingredient || item.product.category !== 'pasteis') return;
   const required = requiredPastelIngredients(item.product);
@@ -350,6 +371,7 @@ function renderCartItems() {
   }
 
   el.innerHTML = cart.map(i => {
+    const lineId = JSON.stringify(i.lineId);
     const isSnack = i.product.category === 'lanches';
     const isPastel = i.product.category === 'pasteis';
     const ingredients = isSnack && Array.isArray(i.product.ingredients) ? i.product.ingredients : [];
@@ -360,20 +382,20 @@ function renderCartItems() {
         <p><strong>Ingredientes:</strong> ${ingredients.map(escapeCartHtml).join(', ')}</p>
         <span>Toque nos ingredientes que deseja remover:</span>
         <div class="ingredient-removal-options">
-          ${ingredients.map((ingredient, index) => `<label><input type="checkbox" ${removed.has(ingredient) ? 'checked' : ''} onchange="toggleIngredientRemoval(${i.product.id}, ${index}, this.checked)" /><span>${escapeCartHtml(ingredient)}</span></label>`).join('')}
+          ${ingredients.map((ingredient, index) => `<label><input type="checkbox" ${removed.has(ingredient) ? 'checked' : ''} onchange="toggleIngredientRemoval(${lineId}, ${index}, this.checked)" /><span>${escapeCartHtml(ingredient)}</span></label>`).join('')}
         </div>
       </div>` : '<p class="cart-ingredients-empty">Ingredientes ainda não cadastrados para este lanche.</p>';
     const addonsEditor = !isSnack || !addons.length ? '' : `<div class="cart-addons">
       <div class="cart-addons-head"><div><strong>Quer incluir um adicional?</strong><span>O valor será aplicado a cada unidade do lanche.</span></div></div>
       <div class="cart-addon-options">
-        ${addons.map(addon => `<label><input type="checkbox" ${selectedAddonIds.has(addon.id) ? 'checked' : ''} onchange="toggleCartAddon(${i.product.id}, ${addon.id}, this.checked)" /><span><b>${escapeCartHtml(addon.name)}</b><small>+ R$ ${fmt(addon.price)}</small></span></label>`).join('')}
+        ${addons.map(addon => `<label><input type="checkbox" ${selectedAddonIds.has(addon.id) ? 'checked' : ''} onchange="toggleCartAddon(${lineId}, ${addon.id}, this.checked)" /><span><b>${escapeCartHtml(addon.name)}</b><small>+ R$ ${fmt(addon.price)}</small></span></label>`).join('')}
       </div>
     </div>`;
     const requiredIngredients = requiredPastelIngredients(i.product);
     const selectedPastelIngredients = new Set(i.selectedPastelIngredients || []);
     const pastelEditor = !isPastel || i.product.pastelSize === 'simples' ? '' : `<div class="cart-pastel-customization">
-      ${i.product.pastelSize === 'grande' ? `<div class="cart-pastel-section"><div class="cart-pastel-heading"><strong>1. Escolha o sabor</strong><span>${i.selectedPastelFlavor ? 'Sabor selecionado' : 'Escolha obrigatória'}</span></div><div class="cart-pastel-options">${i.product.pastelFlavors.map((flavor, index) => `<label><input type="radio" name="pastel-flavor-${i.product.id}" ${i.selectedPastelFlavor === flavor ? 'checked' : ''} onchange="selectPastelFlavor(${i.product.id}, ${index})" /><span>${escapeCartHtml(flavor)}</span></label>`).join('')}</div></div>` : ''}
-      <div class="cart-pastel-section"><div class="cart-pastel-heading"><strong>${i.product.pastelSize === 'grande' ? '2.' : '1.'} Escolha ${requiredIngredients} ingredientes</strong><span class="${selectedPastelIngredients.size === requiredIngredients ? 'is-complete' : ''}">${selectedPastelIngredients.size}/${requiredIngredients} selecionados</span></div><div class="cart-pastel-options">${i.product.ingredients.map((ingredient, index) => `<label><input type="checkbox" ${selectedPastelIngredients.has(ingredient) ? 'checked' : ''} onchange="togglePastelIngredient(${i.product.id}, ${index}, this.checked)" /><span>${escapeCartHtml(ingredient)}</span></label>`).join('')}</div></div>
+      ${i.product.pastelSize === 'grande' ? `<div class="cart-pastel-section"><div class="cart-pastel-heading"><strong>1. Escolha o sabor</strong><span>${i.selectedPastelFlavor ? 'Sabor selecionado' : 'Escolha obrigatória'}</span></div><div class="cart-pastel-options">${i.product.pastelFlavors.map((flavor, index) => `<label><input type="radio" name="pastel-flavor-${escapeCartHtml(i.lineId)}" ${i.selectedPastelFlavor === flavor ? 'checked' : ''} onchange="selectPastelFlavor(${lineId}, ${index})" /><span>${escapeCartHtml(flavor)}</span></label>`).join('')}</div></div>` : ''}
+      <div class="cart-pastel-section"><div class="cart-pastel-heading"><strong>${i.product.pastelSize === 'grande' ? '2.' : '1.'} Escolha ${requiredIngredients} ingredientes</strong><span class="${selectedPastelIngredients.size === requiredIngredients ? 'is-complete' : ''}">${selectedPastelIngredients.size}/${requiredIngredients} selecionados</span></div><div class="cart-pastel-options">${i.product.ingredients.map((ingredient, index) => `<label><input type="checkbox" ${selectedPastelIngredients.has(ingredient) ? 'checked' : ''} onchange="togglePastelIngredient(${lineId}, ${index}, this.checked)" /><span>${escapeCartHtml(ingredient)}</span></label>`).join('')}</div></div>
     </div>`;
     return `
     <div class="cart-item">
@@ -384,9 +406,9 @@ function renderCartItems() {
           <p class="cart-item-price">R$ ${fmt(cartItemUnitPrice(i) * i.qty)}</p>
         </div>
         <div class="qty-ctrl">
-          <button class="qty-btn" type="button" aria-label="Remover uma unidade de ${escapeCartHtml(i.product.name)}" onclick="updateQty(${i.product.id}, -1)">${customerIcon('minus')}</button>
+          <button class="qty-btn" type="button" aria-label="Remover uma unidade de ${escapeCartHtml(i.product.name)}" onclick="updateQty(${lineId}, -1)">${customerIcon('minus')}</button>
           <span class="qty-val">${i.qty}</span>
-          <button class="qty-btn plus" type="button" aria-label="Adicionar uma unidade de ${escapeCartHtml(i.product.name)}" onclick="updateQty(${i.product.id}, 1)">${customerIcon('plus')}</button>
+          <button class="qty-btn plus" type="button" aria-label="Adicionar uma unidade de ${escapeCartHtml(i.product.name)}" onclick="updateQty(${lineId}, 1)">${customerIcon('plus')}</button>
         </div>
       </div>
       ${ingredientsEditor}
