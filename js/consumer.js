@@ -93,6 +93,10 @@ function findCartItemIndex(lineId) {
   return cart.findIndex(item => String(item.lineId || '') === key);
 }
 
+function inlineCartLineId(lineId) {
+  return `'${String(lineId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
 function requiredPastelIngredients(product) {
   if (product?.category !== 'pasteis') return 0;
   return product.pastelSize === 'medio' ? 3 : product.pastelSize === 'grande' ? 2 : product.pastelSize === 'doce' ? 1 : 0;
@@ -371,7 +375,9 @@ function renderCartItems() {
   }
 
   el.innerHTML = cart.map(i => {
-    const lineId = JSON.stringify(i.lineId);
+    // O handler fica dentro de um atributo HTML com aspas duplas; use aspas
+    // simples no literal JS para não quebrar o clique dos controles.
+    const lineId = inlineCartLineId(i.lineId);
     const isSnack = i.product.category === 'lanches';
     const isPastel = i.product.category === 'pasteis';
     const ingredients = isSnack && Array.isArray(i.product.ingredients) ? i.product.ingredients : [];
