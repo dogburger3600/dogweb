@@ -521,14 +521,15 @@ body { min-height: 100vh; }
 .kitchen-ticket-footer { display: none; }
 
 @page {
-  size: 80mm 297mm;
+  size: 80mm auto;
   margin: 0;
 }
 
 @media print {
   html, body.printing-order-ticket {
     width: 80mm !important;
-    min-height: 297mm !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
