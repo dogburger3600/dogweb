@@ -554,6 +554,7 @@ function orderCard(o) {
       </div>
       ${renderOrderFinancialSummary(o)}
       <div class="order-service-details">
+        ${(o.customerPhone || o.phone || o.whatsapp || o.telefone || o.address?.phone || o.address?.whatsapp) ? `<div class="order-detail order-phone"><span aria-hidden="true">${managerIcon('info')}</span><div><strong>Telefone / WhatsApp</strong><p>${escapeManagerHtml(o.customerPhone || o.phone || o.whatsapp || o.telefone || o.address?.phone || o.address?.whatsapp)}</p></div></div>` : ''}
         ${o.address ? `<div class="order-detail order-address"><span aria-hidden="true">${managerIcon('pin')}</span><div><strong>Endereço</strong><p>${formatOrderAddress(o.address)}</p></div></div>` : ''}
         <div class="order-detail order-payment"><span aria-hidden="true">${managerIcon('payment')}</span><div><strong>Pagamento na entrega</strong><p>${orderPaymentLabel(o)}</p></div></div>
         ${o.note ? `<div class="order-detail order-note"><span aria-hidden="true">${managerIcon('note')}</span><div><strong>Observação</strong><p>${escapeManagerHtml(o.note)}</p></div></div>` : ''}
