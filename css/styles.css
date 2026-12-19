@@ -555,6 +555,11 @@ body { min-height: 100vh; }
     padding: 0 !important;
     overflow: visible !important;
   }
+  body.printing-order-ticket .print-target,
+  body.printing-order-ticket .print-target * {
+    font-weight: 700 !important;
+    color: #000 !important;
+  }
   body.printing-order-ticket .print-target {
     width: 80mm !important;
     max-width: 80mm !important;
@@ -565,6 +570,7 @@ body { min-height: 100vh; }
     box-shadow: none !important;
     font-family: var(--font-mono) !important;
     font-size: 9pt !important;
+    font-weight: 700 !important;
     line-height: 1.35 !important;
     color: #000 !important;
     background: #fff !important;
